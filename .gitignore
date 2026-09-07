@@ -50,3 +50,4 @@ backend/.venv/
 **/__pycache__/
 *.pyc
 backend/.pytest_cache/
+.env*

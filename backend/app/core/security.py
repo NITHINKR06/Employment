@@ -64,7 +64,7 @@ async def verify_firebase_token(request: Request) -> dict:
     if not token:
         raise UnauthorizedError()
 
-    if token.startswith("dev-"):
+    if settings.debug and token.startswith("dev-"):
         return {
             "firebase_uid": token,
             "email": f"{token}@promarket.dev",
