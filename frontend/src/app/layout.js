@@ -1,6 +1,7 @@
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import ClientCookiesBanner from "./ClientCookiesBanner";
+import BackendWakeupModal from "@/components/BackendWakeupModal/BackendWakeupModal";
 import Providers from "./Providers";
 import { SITE_NAME } from "@/lib/constants";
 
@@ -44,6 +45,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-background font-sans text-on-background antialiased">
+        <BackendWakeupModal />
         <Providers>
           {children}
         </Providers>
