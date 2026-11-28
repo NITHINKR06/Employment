@@ -9,7 +9,7 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: DATABASE_URL_SYNC
+      - key: CORS_ORIGINS
         sync: false
       - key: FIREBASE_PROJECT_ID
         sync: false
@@ -17,19 +17,17 @@ services:
         sync: false
       - key: FIREBASE_PRIVATE_KEY
         sync: false
-      - key: CORS_ORIGINS
-        sync: false
-      - key: SMS_GATEWAY_URL
-        sync: false
-      - key: SMS_GATEWAY_API_KEY
-        sync: false
-      - key: ADMIN_PHONE_NUMBER
-        sync: false
-      - key: VAPID_PUBLIC_KEY
-        sync: false
-      - key: VAPID_PRIVATE_KEY
-        sync: false
-      - key: VAPID_SUBJECT
-        sync: false
       - key: DEBUG
         value: "false"
+      - key: SMS_GATEWAY_URL
+        value: ""
+      - key: SMS_GATEWAY_API_KEY
+        value: ""
+      - key: ADMIN_PHONE_NUMBER
+        value: ""
+      - key: VAPID_PUBLIC_KEY
+        value: ""
+      - key: VAPID_PRIVATE_KEY
+        value: ""
+      - key: VAPID_SUBJECT
+        value: "mailto:admin@promarket.dev"

@@ -9,6 +9,7 @@ from app.core.errors import ForbiddenError
 from app.modules.admin import analytics_service, dispute_service, user_service
 from app.modules.payments import repository as payments_repository
 from app.modules.users.models import Role
+from tests.conftest import auth_headers
 
 
 async def _call_list_users(db, user):
@@ -44,13 +45,14 @@ async def test_every_admin_route_returns_403_for_non_admin(db, make_user, operat
 
 
 @pytest.mark.asyncio
-async def test_suspend_sets_user_inactive_and_blocks_subsequent_auth(client, db, make_user):
+async def test_suspend_sets_user_inactive_and_blocks_subsequent_auth(client, db, make_user, mock_firebase):
     admin = await make_user(role=Role.ADMIN)
     target = await make_user(firebase_uid="dev-suspend-target")
+    mock_firebase(target)
 
     # Suspended user's token still resolves to a User row, but is rejected.
     resp = await client.get(
-        "/api/v1/auth/me", headers={"Authorization": "Bearer dev-suspend-target"}
+        "/api/v1/auth/me", headers=auth_headers(target)
     )
     assert resp.status_code == 200
 
@@ -60,7 +62,7 @@ async def test_suspend_sets_user_inactive_and_blocks_subsequent_auth(client, db,
     assert target.is_active is False
 
     resp = await client.get(
-        "/api/v1/auth/me", headers={"Authorization": "Bearer dev-suspend-target"}
+        "/api/v1/auth/me", headers=auth_headers(target)
     )
     assert resp.status_code == 401
 

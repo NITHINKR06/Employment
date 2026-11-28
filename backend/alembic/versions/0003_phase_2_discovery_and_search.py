@@ -5,7 +5,7 @@ location columns already exist on professionals (bounding-box search reuses them
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import op, context
 from ulid import ULID
 
 
@@ -39,26 +39,28 @@ def upgrade() -> None:
 
     # Backfill: one Category per distinct existing `trade` string, then point
     # each professional's new category_id at the category matching its trade.
-    connection = op.get_bind()
-    categories_table = sa.table("categories", sa.column("id", sa.String), sa.column("name", sa.String))
-    professionals_table = sa.table(
-        "professionals", sa.column("id", sa.String), sa.column("trade", sa.String), sa.column("category_id", sa.String)
-    )
-
-    distinct_trades = connection.execute(
-        sa.select(professionals_table.c.trade).distinct()
-    ).scalars().all()
-
-    for trade in distinct_trades:
-        if not trade:
-            continue
-        category_id = str(ULID())
-        connection.execute(categories_table.insert().values(id=category_id, name=trade))
-        connection.execute(
-            professionals_table.update()
-            .where(professionals_table.c.trade == trade)
-            .values(category_id=category_id)
+    if not context.is_offline_mode():
+        connection = op.get_bind()
+        categories_table = sa.table("categories", sa.column("id", sa.String), sa.column("name", sa.String))
+        professionals_table = sa.table(
+            "professionals", sa.column("id", sa.String), sa.column("trade", sa.String), sa.column("category_id", sa.String)
         )
+
+        result = connection.execute(
+            sa.select(professionals_table.c.trade).distinct()
+        )
+        distinct_trades = result.scalars().all() if result is not None else []
+
+        for trade in distinct_trades:
+            if not trade:
+                continue
+            category_id = str(ULID())
+            connection.execute(categories_table.insert().values(id=category_id, name=trade))
+            connection.execute(
+                professionals_table.update()
+                .where(professionals_table.c.trade == trade)
+                .values(category_id=category_id)
+            )
 
 
 def downgrade() -> None:

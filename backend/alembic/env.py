@@ -48,9 +48,14 @@ def do_run_migrations(connection):
 
 async def run_migrations_online() -> None:
     """Run migrations against a live async DB."""
+    connect_args = {}
+    if "asyncpg" in settings.database_url:
+        connect_args["statement_cache_size"] = 0
+
     connectable = create_async_engine(
         settings.database_url,  # needs the asyncpg-driver URL, not database_url_sync
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:

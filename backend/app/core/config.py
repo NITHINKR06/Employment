@@ -1,8 +1,9 @@
 """Application settings loaded from environment / .env file."""
 
+import json
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +16,7 @@ class Settings(BaseSettings):
 
     # ── Database ──
     database_url: str = "postgresql+asyncpg://promarket:promarket@localhost:5433/promarket"
-    database_url_sync: str = "postgresql://promarket:promarket@localhost:5433/promarket"
+    database_url_sync: str = ""
 
     # ── Firebase Admin ──
     firebase_project_id: str = ""
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
     # ── SMS (self-hosted/open-source gateway) ──
     sms_gateway_url: str = ""
     sms_gateway_api_key: str = ""
+    admin_phone_number: str = ""
 
     # ── Web Push (VAPID, no paid service) ──
     vapid_public_key: str = ""
@@ -36,6 +38,26 @@ class Settings(BaseSettings):
 
     # ── Debug ──
     debug: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, v: object) -> list[str]:
+        """Support comma-separated strings, JSON lists, wildcards, or python lists."""
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return ["*"]
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    parsed = json.loads(v)
+                    if isinstance(parsed, list):
+                        return [str(o).strip() for o in parsed if str(o).strip()]
+                except Exception:
+                    pass
+            return [o.strip() for o in v.split(",") if o.strip()]
+        if isinstance(v, (list, tuple, set)):
+            return [str(o).strip() for o in v if str(o).strip()]
+        return ["http://localhost:3000"]
 
     @field_validator("firebase_private_key", mode="before")
     @classmethod
@@ -48,17 +70,41 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def _force_asyncpg_driver(cls, v: str) -> str:
-        """.env commonly carries a bare postgresql:// URL shared with Prisma —
-        force the asyncpg driver so the async engine doesn't fall back to psycopg2,
-        and strip Prisma-only query params (e.g. ?schema=public) that asyncpg's
-        connect() doesn't understand as a keyword argument."""
+        """Ensure postgresql+asyncpg driver, convert sslmode, and strip incompatible pooler params.
+
+        Handles Supabase, Neon, and Prisma connection strings seamlessly.
+        """
         if not isinstance(v, str):
             return v
-        if v.startswith("postgresql://"):
+        if v.startswith("postgres://"):
+            v = v.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif v.startswith("postgresql://"):
             v = v.replace("postgresql://", "postgresql+asyncpg://", 1)
+
         parts = urlsplit(v)
-        query = [(k, val) for k, val in parse_qsl(parts.query) if k != "schema"]
-        return urlunsplit(parts._replace(query=urlencode(query)))
+        allowed_params = {
+            "ssl",
+            "command_timeout",
+            "statement_cache_size",
+            "max_cached_statement_lifetime",
+            "max_cacheable_statement_size",
+            "server_settings",
+        }
+        new_query = []
+        for k, val in parse_qsl(parts.query):
+            if k == "sslmode":
+                # asyncpg uses ssl=... instead of sslmode=...
+                new_query.append(("ssl", val))
+            elif k in allowed_params:
+                new_query.append((k, val))
+        return urlunsplit(parts._replace(query=urlencode(new_query)))
+
+    @model_validator(mode="after")
+    def _derive_sync_database_url(self) -> "Settings":
+        """Automatically derive database_url_sync from database_url if not provided."""
+        if not self.database_url_sync and self.database_url:
+            self.database_url_sync = self.database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+        return self
 
 
 settings = Settings()
