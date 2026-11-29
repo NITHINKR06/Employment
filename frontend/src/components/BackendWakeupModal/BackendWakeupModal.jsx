@@ -6,20 +6,18 @@ import {
   IoCheckmarkCircle,
   IoRefreshOutline,
   IoHourglassOutline,
-  IoCloseOutline,
 } from "react-icons/io5";
 
 const TOTAL_TIME = 63;
-const PING_INTERVAL_MS = 4000;
-const FETCH_TIMEOUT_MS = 25000;
+const PING_INTERVAL_MS = 3500;
+const FETCH_TIMEOUT_MS = 30000;
 
 export default function BackendWakeupModal() {
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
   const [isAwake, setIsAwake] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(TOTAL_TIME);
-  const [pingStatus, setPingStatus] = useState("Checking backend connection...");
+  const [pingStatus, setPingStatus] = useState("Checking backend server...");
   const [isPinging, setIsPinging] = useState(false);
-  const [isTestMode, setIsTestMode] = useState(false);
 
   const timerRef = useRef(null);
   const pollRef = useRef(null);
@@ -61,6 +59,7 @@ export default function BackendWakeupModal() {
         if (typeof window !== "undefined") {
           sessionStorage.setItem("backend_awake", "true");
         }
+        // Brief confirmation before dismissing overlay
         setTimeout(() => {
           setIsVisible(false);
         }, 1200);
@@ -80,85 +79,49 @@ export default function BackendWakeupModal() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const testWakeup = urlParams.get("test_wakeup") === "true";
-
-    if (testWakeup) {
-      setIsTestMode(true);
-      setIsVisible(true);
-      setSecondsLeft(TOTAL_TIME);
-      setPingStatus("Demo mode: testing 63s wake-up countdown UI");
-
-      timerRef.current = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            setIsAwake(true);
-            setPingStatus("Demo complete: server is ready!");
-            setTimeout(() => setIsVisible(false), 1500);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-
-      return () => {
-        if (timerRef.current) clearInterval(timerRef.current);
-      };
-    }
-
-    // Normal mode: check if already verified in this session
+    // Skip if already confirmed in this session navigation
     if (sessionStorage.getItem("backend_awake") === "true") {
+      setIsVisible(false);
       return;
     }
 
-    let active = true;
+    // Automatically open the screen and show blur + countdown
+    setIsVisible(true);
+    setSecondsLeft(TOTAL_TIME);
 
-    // If the backend doesn't respond within 1.2s, display the full blur overlay
-    const showTimerId = setTimeout(() => {
-      if (active && !isAwake) {
-        setIsVisible(true);
-      }
-    }, 1200);
-
-    // Initial ping
-    checkHealth().then((alreadyAwake) => {
-      clearTimeout(showTimerId);
-      if (alreadyAwake || !active) return;
-
-      // Server is cold/sleeping -> show overlay & start countdown
-      setIsVisible(true);
-
-      timerRef.current = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            checkHealth();
-            return TOTAL_TIME;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-
-      pollRef.current = setInterval(() => {
-        if (!isAwake) {
+    // 1-second countdown timer
+    timerRef.current = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
           checkHealth();
+          return TOTAL_TIME;
         }
-      }, PING_INTERVAL_MS);
-    });
+        return prev - 1;
+      });
+    }, 1000);
+
+    // Initial ping immediately
+    checkHealth();
+
+    // Recurring ping every 3.5 seconds until awake
+    pollRef.current = setInterval(() => {
+      if (!isAwake) {
+        checkHealth();
+      }
+    }, PING_INTERVAL_MS);
 
     return () => {
-      active = false;
-      clearTimeout(showTimerId);
       if (timerRef.current) clearInterval(timerRef.current);
       if (pollRef.current) clearInterval(pollRef.current);
     };
   }, [checkHealth, isAwake]);
 
   useEffect(() => {
-    if (isAwake && !isTestMode) {
+    if (isAwake) {
       if (timerRef.current) clearInterval(timerRef.current);
       if (pollRef.current) clearInterval(pollRef.current);
     }
-  }, [isAwake, isTestMode]);
+  }, [isAwake]);
 
   if (!isVisible) return null;
 
@@ -176,18 +139,6 @@ export default function BackendWakeupModal() {
       aria-label="Backend Server Initializing"
     >
       <div className="relative w-full max-w-md rounded-2xl bg-surface-container-lowest dark:bg-surface-container-high p-6 sm:p-8 shadow-2xl border border-outline-variant text-center transition-all duration-300">
-        {/* Dismiss button in test mode */}
-        {isTestMode && (
-          <button
-            type="button"
-            onClick={() => setIsVisible(false)}
-            className="absolute top-4 right-4 p-1 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors"
-            aria-label="Close demo"
-          >
-            <IoCloseOutline className="h-6 w-6" />
-          </button>
-        )}
-
         {/* Status Icon */}
         <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-primary-container/20 text-primary">
           {isAwake ? (
@@ -244,7 +195,7 @@ export default function BackendWakeupModal() {
         )}
 
         {/* Manual retry button */}
-        {!isAwake && !isTestMode && (
+        {!isAwake && (
           <div className="mt-5 flex justify-center">
             <button
               type="button"
