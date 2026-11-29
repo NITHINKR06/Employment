@@ -4,42 +4,72 @@
 - Mounts all module routers under /api/v1/
 - Registers global error handlers
 - Provides a health check endpoint
+- Automatically seeds database with realistic demo data on startup if empty
 """
 
-from fastapi import FastAPI
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.db import async_session_factory, get_db
 from app.core.errors import AppError
 from app.core.response import app_error_handler, unhandled_error_handler
-
-from app.modules.users.router import router as users_router
-from app.modules.professionals.router import router as professionals_router
-from app.modules.bookings.router import router as bookings_router
-from app.modules.payments.router import router as payments_router
-from app.modules.reviews.router import router as reviews_router
-from app.modules.notifications.router import router as notifications_router
-from app.modules.contact.router import router as contact_router
-from app.modules.settings.router import router as settings_router
-from app.modules.categories.router import router as categories_router
-from app.modules.favorites.router import router as favorites_router
-from app.modules.geocoding.router import router as geocoding_router
+from app.modules.admin.router import router as admin_router
 from app.modules.availability.router import router as availability_router
 from app.modules.booking_lifecycle.router import router as booking_lifecycle_router
+from app.modules.bookings.router import router as bookings_router
+from app.modules.categories.router import router as categories_router
+from app.modules.contact.router import router as contact_router
+from app.modules.disputes.router import router as disputes_router
+from app.modules.earnings.router import router as earnings_router
+from app.modules.favorites.router import router as favorites_router
+from app.modules.geocoding.router import router as geocoding_router
+from app.modules.notifications.router import router as notifications_router
+from app.modules.payments.router import router as payments_router
+from app.modules.portfolio.router import router as portfolio_router
+from app.modules.professionals.models import Professional
+from app.modules.professionals.router import router as professionals_router
 from app.modules.push.router import router as push_router
 from app.modules.review_response.router import router as review_response_router
-from app.modules.disputes.router import router as disputes_router
-from app.modules.verification.router import router as verification_router
-from app.modules.earnings.router import router as earnings_router
+from app.modules.reviews.router import router as reviews_router
 from app.modules.service_area.router import router as service_area_router
-from app.modules.portfolio.router import router as portfolio_router
-from app.modules.admin.router import router as admin_router
+from app.modules.settings.router import router as settings_router
+from app.modules.users.router import router as users_router
+from app.modules.verification.router import router as verification_router
+from app.seed import seed_database
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Auto-seed database if empty on startup
+    try:
+        async with async_session_factory() as db:
+            result = await db.execute(select(func.count(Professional.id)))
+            count = result.scalar() or 0
+            if count == 0:
+                logger.info("Database has 0 professionals — auto-seeding realistic demo data...")
+                await seed_database(db)
+                logger.info("Database auto-seeded successfully!")
+            else:
+                logger.info("Database already contains %d professionals.", count)
+    except Exception as exc:
+        logger.warning("Auto-seed check encountered an issue on startup: %s", exc)
+    yield
+
 
 app = FastAPI(
     title="ProMarket API",
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # ── CORS ──
@@ -48,7 +78,6 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
-    # credentials not needed — we use Bearer token, not cookies
 )
 
 # ── Error handlers ──
@@ -80,7 +109,19 @@ app.include_router(portfolio_router, prefix=API_V1)
 app.include_router(admin_router, prefix=API_V1)
 
 
-# ── Health check ──
+# ── System Endpoints ──
 @app.get("/api/v1/health", tags=["system"])
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/api/v1/system/seed", tags=["system"])
+@app.post("/api/v1/system/seed", tags=["system"])
+async def trigger_seed(db: AsyncSession = Depends(get_db)):
+    """Trigger database seeding of 7 realistic professional profiles and categories."""
+    count = await seed_database(db)
+    return {
+        "success": True,
+        "message": f"Successfully seeded {count} professional profiles and categories!",
+        "count": count,
+    }
