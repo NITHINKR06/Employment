@@ -2,10 +2,18 @@
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm import configure_mappers
 
+import app.seed
 from app.modules.professionals.models import Professional
 from app.modules.users.models import Role, User
 from app.seed import SEED_CUSTOMERS, SEED_PROFESSIONALS, seed_database
+
+
+def test_seed_module_registers_all_sqlalchemy_mappers():
+    """Ensure standalone `python -m app.seed` resolves all ORM relationships (e.g. Booking -> Review)."""
+    assert app.seed is not None
+    configure_mappers()
 
 
 @pytest.mark.asyncio
