@@ -18,8 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
 from app.core.config import settings
-from app.core.db import async_session_factory, get_db
+from app.core.db import async_session_factory, engine, get_db
 from app.core.errors import AppError
+from app.core.observability import setup_observability
 from app.core.response import app_error_handler, unhandled_error_handler
 from app.modules.admin.router import router as admin_router
 from app.modules.availability.router import router as availability_router
@@ -86,6 +87,9 @@ app.add_middleware(
 # ── Error handlers ──
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
 app.add_exception_handler(Exception, unhandled_error_handler)  # type: ignore[arg-type]
+
+# ── Observability (OpenTelemetry + Prometheus /metrics + JSON logs) ──
+setup_observability(app, engine)
 
 # ── Routers ──
 API_V1 = "/api/v1"

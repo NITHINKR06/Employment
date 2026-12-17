@@ -1,0 +1,47 @@
+groups:
+  - name: promarket_slo_alerts
+    rules:
+      - alert: ProMarketHighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[2m]))
+            /
+            clamp_min(sum(rate(http_requests_total[2m])), 1)
+          ) > 0.01
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ProMarket 5xx error rate exceeds 1%"
+          description: "Error rate is {{ $value | humanizePercentage }} over the last 2 minutes."
+
+      - alert: ProMarketHighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_seconds_bucket[2m])) by (le)
+          ) > 0.25
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ProMarket P95 latency exceeds 250ms"
+          description: "Current P95 latency is {{ $value }}s."
+
+      - alert: ProMarketBackendInstanceDown
+        expr: sum(up{job="promarket-api"}) < 3
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fewer than 3 ProMarket FastAPI instances are healthy"
+          description: "Only {{ $value }} / 3 instances are currently up."
+
+      - alert: ProMarketCircuitBreakerOpen
+        expr: promarket_circuit_breaker_state == 2
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Circuit breaker OPEN for dependency {{ $labels.dependency }}"
+          description: "External dependency {{ $labels.dependency }} is failing; circuit breaker tripped."
