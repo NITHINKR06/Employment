@@ -1,0 +1,42 @@
+# ProMarket CD Rolling Deployment & Automated Rollback Workflow
+# Stacked on ci/github-actions-ci (#54).
+# Validates rolling_deploy.sh / rollback.sh scripts and simulates health-gated
+# deployment verification on push to main or manual dispatch.
+
+name: CD Rolling Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy"
+        required: true
+        default: "latest"
+      rollback_tag:
+        description: "Fallback image tag on failure"
+        required: true
+        default: "stable"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "docker/**"
+      - "scripts/rolling_deploy.sh"
+      - "scripts/rollback.sh"
+
+jobs:
+  verify-cd-scripts:
+    name: Validate Rolling Deploy & Rollback Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check bash syntax for deploy and rollback scripts
+        run: |
+          bash -n scripts/rolling_deploy.sh
+          bash -n scripts/rollback.sh
+          test -x scripts/rolling_deploy.sh
+          test -x scripts/rollback.sh
+
+      - name: Build release candidate backend image
+        run: docker build -t promarket-backend:rc-${{ github.sha }} ./backend
