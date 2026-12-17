@@ -24,10 +24,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import async_session_factory
+# Import all ORM model modules so SQLAlchemy's mapper registry resolves every
+# string-based relationship() target (e.g. Booking -> Review) even when
+# `python -m app.seed` is executed standalone before `uvicorn app.main:app`.
+import app.modules.availability.models  # noqa: F401
+import app.modules.booking_lifecycle.models  # noqa: F401
 import app.modules.bookings.models  # noqa: F401
 import app.modules.contact.models  # noqa: F401
+import app.modules.disputes.models  # noqa: F401
+import app.modules.favorites.models  # noqa: F401
 import app.modules.notifications.models  # noqa: F401
 import app.modules.payments.models  # noqa: F401
+import app.modules.push.models  # noqa: F401
+import app.modules.reviews.models  # noqa: F401
+import app.modules.verification.models  # noqa: F401
 from app.modules.categories.models import Category
 from app.modules.professionals.models import (
     PortfolioImage,
