@@ -51,3 +51,6 @@ backend/.venv/
 *.pyc
 backend/.pytest_cache/
 .env*
+
+# local temporary design/scratch assets
+temp/
