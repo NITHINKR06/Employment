@@ -41,3 +41,10 @@ class ValidationError(AppError):
 class ConflictError(AppError):
     def __init__(self, message: str = "This resource was just taken by someone else"):
         super().__init__(message=message, status_code=409, code="CONFLICT")
+
+
+class ServiceUnavailableError(AppError):
+    """503 error raised when an external dependency circuit breaker is open or times out."""
+
+    def __init__(self, message: str = "Upstream service temporarily unavailable"):
+        super().__init__(message=message, status_code=503, code="SERVICE_UNAVAILABLE")

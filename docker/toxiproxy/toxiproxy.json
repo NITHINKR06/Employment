@@ -1,0 +1,26 @@
+[
+  {
+    "name": "postgres_primary",
+    "listen": "0.0.0.0:15432",
+    "upstream": "haproxy:5000",
+    "enabled": true
+  },
+  {
+    "name": "redis_cache",
+    "listen": "0.0.0.0:16379",
+    "upstream": "redis:6379",
+    "enabled": true
+  },
+  {
+    "name": "sms_gateway",
+    "listen": "0.0.0.0:18080",
+    "upstream": "sms-mock:8080",
+    "enabled": true
+  },
+  {
+    "name": "nominatim_geocoding",
+    "listen": "0.0.0.0:18081",
+    "upstream": "nominatim.openstreetmap.org:443",
+    "enabled": true
+  }
+]
