@@ -12,8 +12,19 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+# Cancel superseded CI runs on the same branch/PR to avoid wasted runner minutes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -68,12 +79,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check Terraform files
+        id: tf_check
+        run: |
+          if [ -d "infra/terraform" ] && ls infra/terraform/*.tf >/dev/null 2>&1; then
+            echo "has_tf=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tf=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Terraform
-        if: hashFiles('infra/terraform/*.tf') != ''
+        if: steps.tf_check.outputs.has_tf == 'true'
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform fmt & validate
-        if: hashFiles('infra/terraform/*.tf') != ''
+        if: steps.tf_check.outputs.has_tf == 'true'
         working-directory: infra/terraform
         run: |
           terraform fmt -check -recursive
