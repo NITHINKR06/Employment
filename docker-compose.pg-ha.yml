@@ -1,0 +1,108 @@
+# 3-Node PostgreSQL HA cluster (1 primary, 2 standbys) managed by Patroni + etcd + HAProxy.
+# Exposes:
+#   - localhost:5000 -> HAProxy RW Primary
+#   - localhost:5001 -> HAProxy RO Standbys
+#   - localhost:7000 -> HAProxy Stats
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    container_name: promarket-etcd
+    restart: unless-stopped
+    command:
+      - etcd
+      - --name=etcd0
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd0=http://etcd:2380
+      - --initial-cluster-state=new
+    ports:
+      - "2379:2379"
+    volumes:
+      - etcd_data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  pg-node-1:
+    build:
+      context: ./docker/patroni
+    container_name: promarket-pg-1
+    hostname: pg-node-1
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-node-1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-1:5432
+      PATRONI_ETCD3_HOSTS: etcd:2379
+    volumes:
+      - pg_node_1_data:/var/lib/postgresql/patroni
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "8008:8008"
+
+  pg-node-2:
+    build:
+      context: ./docker/patroni
+    container_name: promarket-pg-2
+    hostname: pg-node-2
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-node-2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-2:5432
+      PATRONI_ETCD3_HOSTS: etcd:2379
+    volumes:
+      - pg_node_2_data:/var/lib/postgresql/patroni
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "8009:8008"
+
+  pg-node-3:
+    build:
+      context: ./docker/patroni
+    container_name: promarket-pg-3
+    hostname: pg-node-3
+    restart: unless-stopped
+    environment:
+      PATRONI_NAME: pg-node-3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-3:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-3:5432
+      PATRONI_ETCD3_HOSTS: etcd:2379
+    volumes:
+      - pg_node_3_data:/var/lib/postgresql/patroni
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "8010:8008"
+
+  haproxy:
+    image: haproxy:3.0-alpine
+    container_name: promarket-haproxy
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+      - "5001:5001"
+      - "7000:7000"
+    volumes:
+      - ./docker/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - pg-node-1
+      - pg-node-2
+      - pg-node-3
+
+volumes:
+  etcd_data:
+  pg_node_1_data:
+  pg_node_2_data:
+  pg_node_3_data:

@@ -1,0 +1,60 @@
+# Patroni configuration for ProMarket 3-node PostgreSQL HA cluster.
+# What it does:
+#   Coordinates leader election via etcd, configures streaming replication between
+#   1 primary and 2 standbys, and exposes /primary and /replica HTTP health checks
+#   on port 8008 for HAProxy routing.
+# Connects to:
+#   - docker/haproxy/haproxy.cfg (ports 5000 RW, 5001 RO)
+#   - docker-compose.pg-ha.yml (etcd, pg-node-1..3)
+
+scope: promarket-pg-ha
+namespace: /service/
+
+restapi:
+  listen: 0.0.0.0:8008
+
+bootstrap:
+  dcs:
+    ttl: 15
+    loop_wait: 5
+    retry_timeout: 5
+    maximum_lag_on_failover: 1048576
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        wal_keep_size: 256MB
+        max_wal_senders: 5
+        max_replication_slots: 5
+        max_connections: 200
+        track_commit_timestamp: "on"
+
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+
+  pg_hba:
+    - host replication replicator 0.0.0.0/0 scram-sha-256
+    - host all all 0.0.0.0/0 scram-sha-256
+
+  post_bootstrap: /bin/sh -c "psql -c \"CREATE DATABASE promarket_py OWNER promarket;\""
+
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/patroni/data
+  bin_dir: /usr/lib/postgresql/16/bin
+  authentication:
+    replication:
+      username: replicator
+      password: replicator_password
+    superuser:
+      username: promarket
+      password: promarket
+
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: false
+  nosync: false
