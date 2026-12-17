@@ -1,7 +1,19 @@
-"""Python Data Seeder for ProMarket.
+"""Python Data Seeder for ProMarket (India).
 
-Populates realistic human profiles (7 professionals, services, skills, badges, portfolio images)
-into the ProMarket database.
+What it does:
+- Populates realistic Indian service professionals (Role.EMPLOYEE) with skills,
+  trust badges, portfolio images, and INR-priced services across major Indian cities.
+- Populates Indian customer/employer accounts (Role.USER) so bookings, reviews, and
+  marketplace flows have realistic Indian test accounts out of the box.
+
+How it works:
+- `seed_database(db)` idempotently upserts categories, Indian customers, and
+  Indian professionals using email/name lookups so re-running never duplicates rows.
+
+Connects to:
+- `app/main.py` (auto-seeds on startup when `professionals` table is empty, and
+  `/api/v1/system/seed` endpoint)
+- `app/modules/users/models.py`, `app/modules/professionals/models.py`
 """
 
 import asyncio
@@ -39,223 +51,240 @@ STANDARD_CATEGORIES = [
     "HVAC",
 ]
 
+# Indian customer/employer accounts (Role.USER) who book professionals on ProMarket.
+SEED_CUSTOMERS = [
+    {
+        "firebase_uid": "seed-cust-1",
+        "email": "aarav.sharma@promarket.in",
+        "name": "Aarav Sharma",
+        "phone": "+919845011223",
+    },
+    {
+        "firebase_uid": "seed-cust-2",
+        "email": "ananya.iyer@promarket.in",
+        "name": "Ananya Iyer",
+        "phone": "+919820144556",
+    },
+    {
+        "firebase_uid": "seed-cust-3",
+        "email": "rohan.deshmukh@promarket.in",
+        "name": "Rohan Deshmukh",
+        "phone": "+919811277889",
+    },
+]
+
+# Indian professional/employee accounts (Role.EMPLOYEE) across Bengaluru, Mumbai,
+# Delhi NCR, Hyderabad, Chennai, Pune, and Kochi.
 SEED_PROFESSIONALS = [
     {
-        "email": "marcus.vance@promarket.dev",
-        "name": "Marcus Vance",
-        "title": "Master Plumber & Pipe Specialist",
+        "email": "rajesh.nair@promarket.in",
+        "name": "Rajesh Nair",
+        "phone": "+919845123401",
+        "title": "Master Plumber & Borewell Pipe Specialist",
         "trade": "Plumbing",
         "category": "Plumbing",
         "yearsExperience": 14,
-        "ratingAvg": 4.96,
+        "ratingAvg": 4.95,
         "reviewCount": 248,
-        "hourlyRate": 65.0,
+        "hourlyRate": 550.0,
         "verified": True,
-        "location": "Seattle, WA",
-        "latitude": 47.6062,
-        "longitude": -122.3321,
+        "location": "Bengaluru, KA",
+        "latitude": 12.9716,
+        "longitude": 77.5946,
         "availability": "Available Today",
         "avatar": "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Leak Detection", "Pipe Replacement", "Water Heaters", "Sewer Line Scoping", "Emergency Plumbing"],
-        "bio": "With over 14 years of commercial and residential plumbing experience across Greater Seattle, Marcus is known for pinpoint leak detection, rapid water heater replacements, and clean, transparent work without hidden fees.",
-        "trustBadges": ["Master Licensed", "Background Checked", "Emergency 24/7", "Insured & Bonded"],
+        "skills": ["Leak Detection", "CPVC/UPVC Piping", "Geyser Install", "Overhead Tank Cleaning", "Emergency Plumbing"],
+        "bio": "With 14+ years serving Indiranagar, Koramangala, and Whitefield in Bengaluru, Rajesh specializes in concealed leak detection, solar/electric geyser installations, and apartment plumbing maintenance with transparent INR pricing.",
+        "trustBadges": ["Aadhaar Verified", "Background Checked", "Emergency 24/7", "Top Rated Bengaluru"],
         "portfolioImages": [
             "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=800&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1507652313519-d4e9174996dd?w=800&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1620626011761-996317b8d101?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "Comprehensive Leak Repair", "subtext": "Thermal imaging detection and copper/PEX pipe repair", "price": 120.00},
-            {"title": "Tankless Water Heater Installation", "subtext": "Removal of old unit and high-efficiency installation", "price": 450.00},
-            {"title": "Clogged Drain Hydro-Jetting", "subtext": "High-pressure clearing of main lines and tree root blockages", "price": 220.00},
+            {"title": "Concealed Pipe Leak Detection", "subtext": "Non-destructive moisture & pressure testing", "price": 799.00},
+            {"title": "Instant & Storage Geyser Installation", "subtext": "Complete mounting, inlet/outlet valves, and safety check", "price": 650.00},
+            {"title": "Blocked Drain & Kitchen Sink Clearing", "subtext": "High-pressure jetting and trap cleaning", "price": 499.00},
         ],
     },
     {
-        "email": "sarah.jenkins@promarket.dev",
-        "name": "Sarah Jenkins",
-        "title": "Licensed Master Electrician",
+        "email": "priya.kulkarni@promarket.in",
+        "name": "Priya Kulkarni",
+        "phone": "+919820456702",
+        "title": "Licensed Electrician & Inverter/EV Specialist",
         "trade": "Electrical",
         "category": "Electrical",
         "yearsExperience": 11,
         "ratingAvg": 4.92,
         "reviewCount": 185,
-        "hourlyRate": 75.0,
+        "hourlyRate": 600.0,
         "verified": True,
-        "location": "Austin, TX",
-        "latitude": 30.2672,
-        "longitude": -97.7431,
+        "location": "Mumbai, MH",
+        "latitude": 19.0760,
+        "longitude": 72.8777,
         "availability": "Available Today",
         "avatar": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Panel Upgrades", "EV Charger Install", "Smart Lighting", "Rewiring", "Code Inspection"],
-        "bio": "Certified Master Electrician specializing in 200A main service panel upgrades, Level 2 EV charging station installations, and whole-home smart automation wiring with strict safety standards.",
-        "trustBadges": ["Master Electrician", "Tesla Certified Installer", "Background Checked", "Fully Insured"],
+        "skills": ["MCB & DB Upgrades", "EV Charger Install", "Inverter & UPS Wiring", "Smart Switches", "Earthing Check"],
+        "bio": "PWD-licensed electrical contractor in Mumbai (Bandra, Andheri, Powai) specializing in 3-phase MCB distribution boards, home inverter/UPS backup wiring, and EV home charger setups.",
+        "trustBadges": ["PWD Licensed", "Aadhaar Verified", "Background Checked", "Insured"],
         "portfolioImages": [
             "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=800&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1544725176-7c40e5a71c5e?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "200A Electrical Panel Replacement", "subtext": "Full breaker upgrade with city permit inspection support", "price": 950.00},
-            {"title": "Level 2 EV Charger Installation", "subtext": "Dedicated 50A circuit and charger hardwiring", "price": 380.00},
-            {"title": "Smart Home Switch & Lighting Setup", "subtext": "Lutron/Hue integration and fixture mounting", "price": 150.00},
+            {"title": "MCB Distribution Board Replacement", "subtext": "Complete 3-phase/single-phase DB upgrade with RCCB protection", "price": 1800.00},
+            {"title": "Home EV Charger Installation", "subtext": "Dedicated 16A/32A socket and earthing verification", "price": 2499.00},
+            {"title": "Inverter & Battery Backup Wiring", "subtext": "Clean changeover wiring for apartments", "price": 999.00},
         ],
     },
     {
-        "email": "david.rodriguez@promarket.dev",
-        "name": "David Rodriguez",
-        "title": "Architectural Interior & Exterior Painter",
+        "email": "vikram.singh@promarket.in",
+        "name": "Vikram Singh",
+        "phone": "+919811789003",
+        "title": "Interior, Exterior & Waterproofing Painter",
         "trade": "Painting",
         "category": "Painting",
         "yearsExperience": 9,
         "ratingAvg": 4.88,
         "reviewCount": 142,
-        "hourlyRate": 48.0,
+        "hourlyRate": 450.0,
         "verified": True,
-        "location": "Denver, CO",
-        "latitude": 39.7392,
-        "longitude": -104.9903,
+        "location": "Gurugram, HR",
+        "latitude": 28.4595,
+        "longitude": 77.0266,
         "availability": "Available Tomorrow",
         "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Interior Painting", "Cabinet Refinishing", "Drywall Repair", "Color Matching", "Staining"],
-        "bio": "David pairs meticulous drywall preparation with premium zero-VOC paints to transform residential living spaces. Renowned for crisp tape lines, thorough dust protection, and flawless cabinet transformations.",
-        "trustBadges": ["Lead-Safe Certified", "Background Checked", "100% Satisfaction Guarantee"],
+        "skills": ["Asian Paints Royale", "Monsoon Waterproofing", "Wall Putty & Primer", "Texture Painting", "Wood Polish"],
+        "bio": "Delivering dust-free apartment painting and damp-proof monsoon coatings across Delhi NCR and Gurugram. Known for crisp masking, Birla White putty finish, and on-time handover.",
+        "trustBadges": ["Aadhaar Verified", "Background Checked", "Zero-VOC Specialist"],
         "portfolioImages": [
             "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=800&auto=format&fit=crop&q=80",
             "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "Full Room Interior Painting", "subtext": "Two coats of premium matte/eggshell including trim and baseboards", "price": 320.00},
-            {"title": "Kitchen Cabinet Spray Finish", "subtext": "Factory-smooth lacquer finish on doors, drawers, and frame", "price": 850.00},
-            {"title": "Drywall Patch & Texture Matching", "subtext": "Seamless blending for holes, water marks, and settlement cracks", "price": 140.00},
+            {"title": "2BHK Full Interior Repainting", "subtext": "2 coats putty, 1 coat primer, 2 coats emulsion", "price": 12500.00},
+            {"title": "Terrace & Wall Waterproofing", "subtext": "Crack filling and elastomeric damp-proof coat", "price": 3200.00},
         ],
     },
     {
-        "email": "elena.rostova@promarket.dev",
-        "name": "Elena Rostova",
-        "title": "Eco-Friendly Deep Cleaning Specialist",
+        "email": "lakshmi.venkatesh@promarket.in",
+        "name": "Lakshmi Venkatesh",
+        "phone": "+919840234504",
+        "title": "Deep Home & Kitchen Sanitization Expert",
         "trade": "Cleaning",
         "category": "Cleaning",
-        "yearsExperience": 7,
-        "ratingAvg": 4.95,
-        "reviewCount": 219,
-        "hourlyRate": 40.0,
+        "yearsExperience": 8,
+        "ratingAvg": 4.94,
+        "reviewCount": 210,
+        "hourlyRate": 400.0,
         "verified": True,
-        "location": "Chicago, IL",
-        "latitude": 41.8781,
-        "longitude": -87.6298,
+        "location": "Chennai, TN",
+        "latitude": 13.0827,
+        "longitude": 80.2707,
         "availability": "Available Today",
         "avatar": "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Deep Cleaning", "Move-Out Sanitization", "Eco Products", "Post-Construction", "Window Detailing"],
-        "bio": "Leading a vetted 3-person team, Elena delivers clinical-grade home sanitization using plant-based, pet-safe formulations. Perfect for move-ins, seasonal deep refreshes, and recurring executive upkeep.",
-        "trustBadges": ["Bonded & Insured", "Green Cleaning Certified", "Background Checked"],
+        "skills": ["Kitchen Chimney Degreasing", "Bathroom Descaling", "Sofa & Mattress Steam", "Move-In Deep Clean"],
+        "bio": "Eco-friendly deep cleaning specialist serving Adyar, Anna Nagar, and OMR in Chennai. Uses hospital-grade steam sanitization and non-toxic descalers for spotless kitchens and bathrooms.",
+        "trustBadges": ["Aadhaar Verified", "Eco-Safe Chemicals", "Top Rated Chennai"],
         "portfolioImages": [
-            "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1581578731548-c646400cc692?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "Comprehensive Deep Clean", "subtext": "Baseboards, behind appliances, inside oven & fridge, grout scrub", "price": 240.00},
-            {"title": "End-of-Lease Move-Out Sanitization", "subtext": "Complete security deposit turnaround cleaning", "price": 290.00},
-            {"title": "Bi-Weekly Home Maintenance", "subtext": "Routine sanitization, dusting, vacuuming, and kitchen detailing", "price": 130.00},
+            {"title": "Full 3BHK Deep Cleaning", "subtext": "Floor scrubbing, bathroom descaling, and balcony wash", "price": 3499.00},
+            {"title": "Modular Kitchen & Chimney Degreasing", "subtext": "Filter soak, hob detailing, and cabinet sanitization", "price": 1299.00},
         ],
     },
     {
-        "email": "james.miller@promarket.dev",
-        "name": "James \"Jimmy\" Miller",
-        "title": "Master Finish Carpenter & Handyman",
-        "trade": "Handyman",
-        "category": "Handyman",
-        "yearsExperience": 16,
-        "ratingAvg": 4.91,
-        "reviewCount": 310,
-        "hourlyRate": 55.0,
-        "verified": True,
-        "location": "Brooklyn, NY",
-        "latitude": 40.6782,
-        "longitude": -73.9442,
-        "availability": "Available Today",
-        "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Custom Shelving", "Door Hanging", "TV Mounting", "Crown Molding", "Drywall Repair"],
-        "bio": "From custom built-in bookshelves to stubborn door realignments, Jimmy solves complex honey-do lists and high-end finish carpentry projects with precision German tools and old-school craftsmanship.",
-        "trustBadges": ["Master Craftsman", "Background Checked", "Emergency Service", "5-Star Rated"],
-        "portfolioImages": [
-            "https://images.unsplash.com/photo-1538688525198-9b88f6f53126?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1505798577917-a65157d3320a?w=800&auto=format&fit=crop&q=80",
-        ],
-        "servicesOffered": [
-            {"title": "Custom Built-in Floating Shelves", "subtext": "Hardwood fabrication, stud anchoring, and concealed mounting", "price": 280.00},
-            {"title": "Interior & Exterior Door Re-hanging", "subtext": "Planing, weatherstripping, and smart lock deadbolt installation", "price": 160.00},
-            {"title": "Heavy TV & Art Wall Mounting", "subtext": "In-wall wire concealment and masonry/metal stud anchoring", "price": 95.00},
-        ],
-    },
-    {
-        "email": "amina.patel@promarket.dev",
-        "name": "Amina Patel",
-        "title": "Certified HVAC & Heat Pump Specialist",
+        "email": "arjun.reddy@promarket.in",
+        "name": "Arjun Reddy",
+        "phone": "+919849567805",
+        "title": "Split AC & HVAC Technician",
         "trade": "HVAC",
         "category": "HVAC",
         "yearsExperience": 10,
-        "ratingAvg": 4.94,
+        "ratingAvg": 4.90,
         "reviewCount": 164,
-        "hourlyRate": 70.0,
+        "hourlyRate": 550.0,
         "verified": True,
-        "location": "Atlanta, GA",
-        "latitude": 33.7490,
-        "longitude": -84.3880,
-        "availability": "Available Tomorrow",
-        "avatar": "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?w=400&auto=format&fit=crop&q=80",
-        "skills": ["AC Repair", "Heat Pumps", "Ductless Mini-Splits", "Air Filtration", "Thermostat Integration"],
-        "bio": "EPA Universal certified technician specializing in mini-split ductless heat pump installations, seasonal AC tune-ups, refrigerant leak isolation, and ecobee/Nest smart zoning systems.",
-        "trustBadges": ["EPA Universal Certified", "NATE Certified", "Emergency Same-Day", "Licensed & Insured"],
+        "location": "Hyderabad, TS",
+        "latitude": 17.3850,
+        "longitude": 78.4867,
+        "availability": "Available Today",
+        "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
+        "skills": ["Split AC Foam Jet", "Gas Refilling (R32/R410A)", "PCB Repair", "AC Uninstallation & Shifting"],
+        "bio": "Certified HVAC technician in Hyderabad (Jubilee Hills, Gachibowli, Madhapur) handling inverter split AC foam-jet servicing, refrigerant leak brazing, and seasonal maintenance.",
+        "trustBadges": ["Aadhaar Verified", "Inverter AC Specialist", "90-Day Service Warranty"],
         "portfolioImages": [
             "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1581094288338-2314dddb7ece?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "Seasonal AC Performance Tune-Up", "subtext": "Coil cleaning, 21-point safety inspection, and Freon pressure test", "price": 110.00},
-            {"title": "Ductless Mini-Split Installation", "subtext": "High-efficiency multi-zone inverter heat pump installation", "price": 1150.00},
-            {"title": "Smart Thermostat Conversion", "subtext": "C-wire power installation and zone balancing calibration", "price": 135.00},
+            {"title": "Foam-Jet Split AC Service", "subtext": "Indoor coil jet wash, drain line flush, and cooling check", "price": 599.00},
+            {"title": "AC Gas Refill & Leak Test", "subtext": "Nitrogen pressure test + R32/R410A top-up", "price": 2400.00},
         ],
     },
     {
-        "email": "robert.taylor@promarket.dev",
-        "name": "Robert Taylor",
-        "title": "Deck Builder & Outdoor Renovation Pro",
+        "email": "suresh.patil@promarket.in",
+        "name": "Suresh Patil",
+        "phone": "+919822345606",
+        "title": "Carpentry, Modular Fitting & Handyman",
         "trade": "Handyman",
         "category": "Handyman",
-        "yearsExperience": 13,
-        "ratingAvg": 4.89,
-        "reviewCount": 198,
-        "hourlyRate": 52.0,
+        "yearsExperience": 12,
+        "ratingAvg": 4.86,
+        "reviewCount": 131,
+        "hourlyRate": 450.0,
         "verified": True,
-        "location": "Portland, OR",
-        "latitude": 45.5152,
-        "longitude": -122.6784,
-        "availability": "Available This Week",
-        "avatar": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400&auto=format&fit=crop&q=80",
-        "skills": ["Composite Decking", "Fence Installation", "Pressure Washing", "Siding Repair", "Patio Pavers"],
-        "bio": "Robert creates durable Pacific Northwest outdoor spaces, from Trex composite deck rebuilds and cedar privacy fencing to structural pergolas built to withstand wet seasons.",
-        "trustBadges": ["Licensed Contractor", "Background Checked", "10-Year Craftsmanship Warranty"],
+        "location": "Pune, MH",
+        "latitude": 18.5204,
+        "longitude": 73.8567,
+        "availability": "Available Tomorrow",
+        "avatar": "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
+        "skills": ["Modular Wardrobe Repair", "Door Lock & Hinge Fix", "TV Wall Mounting", "Curtain & Drill Work"],
+        "bio": "Precision carpenter and handyman across Kothrud, Baner, and Viman Nagar in Pune. Handles Hettich/Ebco soft-close hinges, TV wall mounts, and custom wooden shelving.",
+        "trustBadges": ["Aadhaar Verified", "Background Checked"],
         "portfolioImages": [
-            "https://images.unsplash.com/photo-1590381105924-c72589b9ef3f?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&auto=format&fit=crop&q=80",
-            "https://images.unsplash.com/photo-1507652313519-d4e9174996dd?w=800&auto=format&fit=crop&q=80",
+            "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=800&auto=format&fit=crop&q=80",
         ],
         "servicesOffered": [
-            {"title": "Cedar Privacy Fence Installation", "subtext": "Post-hole concrete footings and galvanized gate hardware", "price": 620.00},
-            {"title": "High-Pressure Deck & Siding Wash", "subtext": "Eco-friendly moss removal, deep clean, and protective sealant", "price": 210.00},
-            {"title": "Deck Board Replacement & Re-staining", "subtext": "Rot mitigation and UV-resistant outdoor penetration stain", "price": 390.00},
+            {"title": "TV Wall Mount & Cable Concealment", "subtext": "Laser-leveled bracket installation up to 65-inch TVs", "price": 699.00},
+            {"title": "Cupboard Hinge & Channel Replacement", "subtext": "Soft-close hydraulic hinge & drawer slider fitting", "price": 499.00},
+        ],
+    },
+    {
+        "email": "meera.menon@promarket.in",
+        "name": "Meera Menon",
+        "phone": "+919847678907",
+        "title": "Solar & Smart Home Electrical Specialist",
+        "trade": "Electrical",
+        "category": "Electrical",
+        "yearsExperience": 7,
+        "ratingAvg": 4.91,
+        "reviewCount": 98,
+        "hourlyRate": 550.0,
+        "verified": True,
+        "location": "Kochi, KL",
+        "latitude": 9.9312,
+        "longitude": 76.2673,
+        "availability": "Available Today",
+        "avatar": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
+        "skills": ["Rooftop Solar Tie-In", "Smart Home Automation", "Surge Protection", "Ceiling Fan & Chandelier"],
+        "bio": "Serving Ernakulam and Kakkanad in Kochi with KSEB-compliant rooftop solar inverter wiring, lightning surge protection, and smart home switch retrofits.",
+        "trustBadges": ["KSEB Wireman Permit", "Aadhaar Verified", "Solar Certified"],
+        "portfolioImages": [
+            "https://images.unsplash.com/photo-1509391366360-2e959784a276?w=800&auto=format&fit=crop&q=80",
+        ],
+        "servicesOffered": [
+            {"title": "Whole-Home Surge Protector Install", "subtext": "Type-2 SPD installation at main DB for monsoon safety", "price": 1499.00},
+            {"title": "BLDC Ceiling Fan Installation", "subtext": "Energy-efficient fan mounting and regulator setup", "price": 399.00},
         ],
     },
 ]
 
 
 async def seed_database(db: AsyncSession) -> int:
-    """Idempotently seed categories and 7 realistic human professional profiles."""
-    logger.info("Starting database seeding...")
+    """Idempotently seed categories, Indian customers (Role.USER), and Indian professionals (Role.EMPLOYEE)."""
+    logger.info("Starting Indian market database seeding...")
 
     # 1. Ensure Standard Categories Exist
     category_map: dict[str, Category] = {}
@@ -270,7 +299,27 @@ async def seed_database(db: AsyncSession) -> int:
             await db.refresh(cat)
         category_map[cat_name] = cat
 
-    # 2. Upsert Each Professional
+    # 1b. Upsert Indian Customer / Employer Accounts (Role.USER)
+    for cust in SEED_CUSTOMERS:
+        stmt = select(User).where(User.email == cust["email"])
+        res = await db.execute(stmt)
+        cust_user = res.scalar_one_or_none()
+        if cust_user is None:
+            cust_user = User(
+                firebase_uid=cust["firebase_uid"],
+                email=cust["email"],
+                name=cust["name"],
+                phone=cust["phone"],
+                role=Role.USER,
+            )
+            db.add(cust_user)
+            await db.commit()
+        else:
+            cust_user.name = cust["name"]
+            cust_user.phone = cust["phone"]
+            await db.commit()
+
+    # 2. Upsert Each Indian Professional (Role.EMPLOYEE)
     seeded_count = 0
     for index, entry in enumerate(SEED_PROFESSIONALS):
         firebase_uid = f"seed-pro-{index + 1}"
@@ -285,6 +334,7 @@ async def seed_database(db: AsyncSession) -> int:
                 firebase_uid=firebase_uid,
                 email=entry["email"],
                 name=entry["name"],
+                phone=entry.get("phone"),
                 role=Role.EMPLOYEE,
             )
             db.add(user)
@@ -292,6 +342,7 @@ async def seed_database(db: AsyncSession) -> int:
             await db.refresh(user)
         else:
             user.name = entry["name"]
+            user.phone = entry.get("phone")
             user.role = Role.EMPLOYEE
             await db.commit()
 
@@ -401,10 +452,10 @@ async def seed_database(db: AsyncSession) -> int:
                 )
                 await db.commit()
 
-        logger.info("Successfully seeded professional: %s (%s)", entry["name"], entry["trade"])
+        logger.info("Successfully seeded Indian professional: %s (%s)", entry["name"], entry["location"])
         seeded_count += 1
 
-    logger.info("Database seeding complete! Total seeded: %d", seeded_count)
+    logger.info("Indian database seeding complete! Total professionals seeded: %d", seeded_count)
     return seeded_count
 
 
