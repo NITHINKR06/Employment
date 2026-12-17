@@ -45,3 +45,23 @@ shell service:
 # Restart a single service without rebuilding: just restart frontend
 restart service:
     docker compose restart {{service}}
+
+# Start horizontally scaled HA stack (NGINX + 3 FastAPI + Redis + Postgres + Toxiproxy)
+ha-up:
+    docker compose -f docker-compose.ha.yml up --build -d
+
+# Stop horizontally scaled HA stack
+ha-down:
+    docker compose -f docker-compose.ha.yml down
+
+# Run Locust 1-vs-3 instance scaling benchmarks
+benchmark:
+    ./scripts/run_benchmarks.sh
+
+# Run controlled Patroni primary failover test (RTO/RPO)
+failover-test:
+    ./scripts/test_failover.sh
+
+# Run Engineering Acceptance Test suite
+acceptance:
+    ./scripts/run_acceptance_suite.sh
