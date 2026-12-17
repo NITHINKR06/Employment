@@ -1,0 +1,101 @@
+# ProMarket CI Pipeline
+# What it does:
+#   Runs backend unit tests, Alembic migration graph verification, Docker image
+#   build checks, and Terraform format/validation (when infra/terraform exists).
+# Connects to:
+#   - backend/pyproject.toml
+#   - backend/alembic/
+#   - infra/terraform/
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+# Cancel superseded CI runs on the same branch/PR to avoid wasted runner minutes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-test:
+    name: Backend Tests & Migration Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Run pytest suite
+        run: uv run pytest -q
+
+      - name: Verify Alembic migration heads
+        run: uv run alembic heads
+
+  docker-build:
+    name: Docker Image Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend Docker image
+        run: docker build -t promarket-backend:ci ./backend
+
+      - name: Prepare Compose environment
+        run: |
+          cp backend/.env.example backend/.env
+          cp frontend/.env.example frontend/.env
+
+      - name: Validate Compose files
+        run: docker compose -f docker-compose.yml config --quiet
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Terraform files
+        id: tf_check
+        run: |
+          if [ -d "infra/terraform" ] && ls infra/terraform/*.tf >/dev/null 2>&1; then
+            echo "has_tf=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tf=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Terraform
+        if: steps.tf_check.outputs.has_tf == 'true'
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform fmt & validate
+        if: steps.tf_check.outputs.has_tf == 'true'
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
