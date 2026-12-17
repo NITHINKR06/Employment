@@ -41,8 +41,18 @@ async def create_many(
     return slots
 
 
-async def find_by_id(db: AsyncSession, slot_id: str) -> TimeSlot | None:
-    result = await db.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
+async def find_by_id(
+    db: AsyncSession, slot_id: str, *, for_update: bool = False
+) -> TimeSlot | None:
+    """Fetch a TimeSlot by ID, optionally acquiring a row-level FOR UPDATE lock.
+
+    Connects to availability/service.py during atomic booking creation so concurrent
+    FastAPI instances serialize on the target slot row in PostgreSQL.
+    """
+    stmt = select(TimeSlot).where(TimeSlot.id == slot_id)
+    if for_update and db.bind and db.bind.dialect.name != "sqlite":
+        stmt = stmt.with_for_update()
+    result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
 
@@ -61,12 +71,16 @@ async def find_open_slots(db: AsyncSession, professional_id: str) -> list[TimeSl
     return list(result.scalars().all())
 
 
-async def reserve(db: AsyncSession, slot_id: str, booking_id: str) -> bool:
+async def reserve(
+    db: AsyncSession, slot_id: str, booking_id: str, *, commit: bool = True
+) -> bool:
     """Atomically claim a slot: succeeds only if it was still unbooked.
 
     A single UPDATE...WHERE statement is the atomic unit here — under
     concurrent callers the database guarantees only one UPDATE matches the
     `is_booked = False` row, so exactly one caller sees rowcount == 1.
+    When `commit=False`, the caller (bookings/service.py) owns the transaction
+    boundary and commits or rolls back atomically with the Booking insert.
     """
     stmt = (
         update(TimeSlot)
@@ -74,7 +88,10 @@ async def reserve(db: AsyncSession, slot_id: str, booking_id: str) -> bool:
         .values(is_booked=True, booking_id=booking_id)
     )
     result = await db.execute(stmt)
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     return result.rowcount == 1
 
 

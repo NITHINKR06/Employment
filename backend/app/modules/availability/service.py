@@ -67,11 +67,19 @@ async def delete_open_slots(db: AsyncSession, user: User, professional_id: str) 
     return await repository.delete_open_slots(db, professional_id)
 
 
-async def reserve_slot(db: AsyncSession, slot_id: str, booking_id: str) -> TimeSlot:
-    slot = await repository.find_by_id(db, slot_id)
+async def reserve_slot(
+    db: AsyncSession, slot_id: str, booking_id: str, *, commit: bool = True
+) -> TimeSlot:
+    """Reserve an open TimeSlot for a booking.
+
+    Acquires a row lock on PostgreSQL (`for_update=True`) and uses an atomic
+    conditional UPDATE. Connects to bookings/service.py (`commit=False` inside
+    the booking transaction) and standalone callers (`commit=True`).
+    """
+    slot = await repository.find_by_id(db, slot_id, for_update=True)
     if slot is None:
         raise NotFoundError("Time slot not found")
-    reserved = await repository.reserve(db, slot_id, booking_id)
+    reserved = await repository.reserve(db, slot_id, booking_id, commit=commit)
     if not reserved:
         raise ConflictError("This time slot has already been booked")
     return await repository.find_by_id(db, slot_id)  # type: ignore[return-value]

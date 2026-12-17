@@ -3,7 +3,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ulid import ULID
 
@@ -43,6 +43,9 @@ class Booking(Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Client-supplied Idempotency-Key header stored per-user to deduplicate safe retries
+    # across network timeouts or load-balanced FastAPI instances.
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -60,4 +63,25 @@ class Booking(Base):
     __table_args__ = (
         Index("ix_bookings_user_id", "user_id"),
         Index("ix_bookings_professional_id", "professional_id"),
+        # Partial unique index ensuring a user cannot create duplicate bookings when
+        # retrying with the same Idempotency-Key (connects to bookings/service.py).
+        Index(
+            "uq_bookings_user_idempotency_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+        # Partial unique index preventing two concurrent requests across different FastAPI
+        # instances from double-booking the same professional at the same scheduled_at.
+        # Cancelled bookings are excluded so a freed slot can be re-booked.
+        Index(
+            "uq_bookings_active_pro_slot",
+            "professional_id",
+            "scheduled_at",
+            unique=True,
+            postgresql_where=text("status != 'CANCELLED' AND scheduled_at IS NOT NULL"),
+            sqlite_where=text("status != 'CANCELLED' AND scheduled_at IS NOT NULL"),
+        ),
     )

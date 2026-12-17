@@ -19,11 +19,36 @@ def _eager_options():
     ]
 
 
-async def create(db: AsyncSession, data: dict) -> Booking:
+async def create(db: AsyncSession, data: dict, *, commit: bool = True) -> Booking:
+    """Persist a new Booking row.
+
+    When `commit=False`, the row is only flushed so the caller (bookings/service.py)
+    can atomically reserve a TimeSlot in the same DB transaction and roll back both
+    if a concurrency conflict occurs.
+    """
     booking = Booking(**data)
     db.add(booking)
-    await db.commit()
-    return await find_by_id(db, booking.id)  # type: ignore[return-value]
+    if commit:
+        await db.commit()
+        return await find_by_id(db, booking.id)  # type: ignore[return-value]
+    await db.flush()
+    return booking
+
+
+async def find_by_idempotency_key(
+    db: AsyncSession, user_id: str, idempotency_key: str
+) -> Booking | None:
+    """Look up an existing booking by (user_id, idempotency_key) for retry deduplication."""
+    stmt = (
+        select(Booking)
+        .options(*_eager_options())
+        .where(
+            Booking.user_id == user_id,
+            Booking.idempotency_key == idempotency_key,
+        )
+    )
+    result = await db.execute(stmt)
+    return result.unique().scalar_one_or_none()
 
 
 async def find_by_id(db: AsyncSession, booking_id: str) -> Booking | None:
