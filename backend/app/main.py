@@ -10,11 +10,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from fastapi.responses import JSONResponse
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache
 from app.core.config import settings
 from app.core.db import async_session_factory, get_db
 from app.core.errors import AppError
@@ -62,6 +64,7 @@ async def lifespan(_app: FastAPI):
     except Exception as exc:
         logger.warning("Auto-seed check encountered an issue on startup: %s", exc)
     yield
+    await cache.close()
 
 
 app = FastAPI(
@@ -109,10 +112,43 @@ app.include_router(portfolio_router, prefix=API_V1)
 app.include_router(admin_router, prefix=API_V1)
 
 
+# ── Instance Identity Middleware ──
+@app.middleware("http")
+async def add_instance_identity_header(request: Request, call_next):
+    """Attach X-Instance-Id to every response so NGINX load balancing is observable."""
+    response = await call_next(request)
+    response.headers["X-Instance-Id"] = settings.instance_id
+    return response
+
+
 # ── System Endpoints ──
 @app.get("/api/v1/health", tags=["system"])
 async def health_check():
-    return {"status": "ok"}
+    return {"status": "ok", "instance": settings.instance_id}
+
+
+@app.get("/api/v1/health/ready", tags=["system"])
+async def readiness_check(db: AsyncSession = Depends(get_db)):
+    """Readiness probe for NGINX and rolling-deploy scripts.
+
+    Verifies PostgreSQL connectivity (`SELECT 1`) and reports Redis status.
+    Returns 503 if the primary database is unreachable.
+    """
+    try:
+        await db.execute(text("SELECT 1"))
+        db_status = "ok"
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "instance": settings.instance_id, "database": "error"},
+        )
+    redis_status = await cache.ping()
+    return {
+        "status": "ready",
+        "instance": settings.instance_id,
+        "database": db_status,
+        "redis": redis_status,
+    }
 
 
 @app.get("/api/v1/system/seed", tags=["system"])

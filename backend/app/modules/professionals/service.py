@@ -4,10 +4,18 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache
 from app.core.errors import ForbiddenError, NotFoundError
 from app.modules.professionals import repository
 from app.modules.professionals.models import Professional
 from app.modules.users.models import User
+
+
+async def invalidate_professional_cache(professional_id: str | None = None) -> None:
+    """Invalidate cached professional list and optional detail entry in Redis."""
+    await cache.invalidate_prefix("professionals:list")
+    if professional_id:
+        await cache.delete(f"professionals:detail:{professional_id}")
 
 
 def to_public_shape(professional: Professional) -> dict:
@@ -66,6 +74,27 @@ async def list_professionals(
     near_lat: float | None = None,
     near_lng: float | None = None,
 ) -> list[dict]:
+    cache_key = cache.build_key(
+        "professionals:list",
+        {
+            "trade": sorted(trade) if trade else None,
+            "search": search,
+            "min_rate": min_rate,
+            "max_rate": max_rate,
+            "min_rating": min_rating,
+            "min_lat": min_lat,
+            "max_lat": max_lat,
+            "min_lng": min_lng,
+            "max_lng": max_lng,
+            "sort": sort,
+            "near_lat": near_lat,
+            "near_lng": near_lng,
+        },
+    )
+    cached = await cache.get_json(cache_key)
+    if cached is not None:
+        return cached
+
     professionals = await repository.find_many(
         db,
         trade=trade,
@@ -81,14 +110,23 @@ async def list_professionals(
         near_lat=near_lat,
         near_lng=near_lng,
     )
-    return [to_public_shape(p) for p in professionals]
+    payload = [to_public_shape(p) for p in professionals]
+    await cache.set_json(cache_key, payload)
+    return payload
 
 
 async def get_professional_by_id(db: AsyncSession, professional_id: str) -> dict:
+    cache_key = f"professionals:detail:{professional_id}"
+    cached = await cache.get_json(cache_key)
+    if cached is not None:
+        return cached
+
     professional = await repository.find_by_id(db, professional_id)
     if professional is None:
         raise NotFoundError("Professional not found")
-    return to_public_shape(professional)
+    payload = to_public_shape(professional)
+    await cache.set_json(cache_key, payload, ttl=120)
+    return payload
 
 
 async def get_similar_professionals(db: AsyncSession, professional_id: str, *, limit: int = 6) -> list[dict]:
@@ -113,6 +151,7 @@ async def create_professional(db: AsyncSession, user: User, data: dict) -> dict:
     if existing:
         raise ForbiddenError("A professional profile already exists for this account")
     professional = await repository.create(db, user.id, data)
+    await invalidate_professional_cache(professional.id)
     return to_public_shape(professional)
 
 
@@ -123,6 +162,7 @@ async def update_professional(db: AsyncSession, user: User, professional_id: str
     if professional.user_id != user.id and user.role.value != "ADMIN":
         raise ForbiddenError()
     updated = await repository.update(db, professional_id, data)
+    await invalidate_professional_cache(professional_id)
     return to_public_shape(updated)
 
 
@@ -133,3 +173,4 @@ async def delete_professional(db: AsyncSession, user: User, professional_id: str
     if professional.user_id != user.id and user.role.value != "ADMIN":
         raise ForbiddenError()
     await repository.remove(db, professional_id)
+    await invalidate_professional_cache(professional_id)

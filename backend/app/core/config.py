@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://promarket:promarket@localhost:5433/promarket"
     database_url_sync: str = ""
 
+    # ── Redis Cache & Instance Identity ──
+    redis_url: str = ""
+    cache_ttl_seconds: int = 60
+    instance_id: str = "promarket-api-1"
+
     # ── Firebase Admin ──
     firebase_project_id: str = ""
     firebase_client_email: str = ""
