@@ -4,8 +4,10 @@ Status transition table, ownership checks, summary shape — all 1:1 from JS.
 """
 
 from datetime import datetime
+import logging
 from urllib.parse import quote
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -95,6 +97,31 @@ def _assert_participant(booking: Booking, user: User) -> dict:
 
 
 async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
+    """Create a booking atomically with double-booking prevention and idempotency.
+
+    How it works:
+    1. If `idempotency_key` is present, checks for an existing booking for this user.
+       If found with matching `professional_id`, returns it immediately without creating
+       a duplicate; if reused with a different `professional_id`, raises 409 Conflict.
+    2. Inserts the Booking with `commit=False` (flush only) so `booking.id` exists
+       for the TimeSlot FK, then reserves the slot in the SAME DB transaction.
+    3. Commits once at the end. Any `ConflictError`, `NotFoundError`, or DB
+       `IntegrityError` (e.g., partial unique index `uq_bookings_active_pro_slot`)
+       rolls back the entire transaction cleanly.
+    Connects to: bookings/router.py, availability/service.py, sms/service.py.
+    """
+    logger = logging.getLogger(__name__)
+    idempotency_key: str | None = data.get("idempotency_key")
+
+    if idempotency_key:
+        existing = await repository.find_by_idempotency_key(db, user.id, idempotency_key)
+        if existing is not None:
+            if existing.professional_id != data["professional_id"]:
+                raise ConflictError(
+                    "Idempotency-Key has already been used for a different professional"
+                )
+            return _to_summary_shape(existing, user.role.value)
+
     professional = await professional_repo.find_by_id(db, data["professional_id"])
     if professional is None:
         raise NotFoundError("Professional not found")
@@ -104,35 +131,72 @@ async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
     ):
         raise ValidationError("Service does not belong to this professional")
 
-    booking = await repository.create(
-        db,
-        {
-            "user_id": user.id,
-            "professional_id": professional.id,
-            "service_id": data.get("service_id"),
-            "scheduled_at": data.get("scheduled_at"),
-            "address": data.get("address"),
-            "notes": data.get("notes"),
-        },
-    )
-
-    # The slot reservation's booking_id column has a real FK constraint, so
-    # the Booking row must exist before we can point a slot at it — reserve
-    # only after create, and clean up the booking if the slot is already gone.
+    # Pre-check slot availability before flushing a Booking row so obvious
+    # conflicts fail fast without dirtying or rolling back the caller's session.
+    scheduled_at = data.get("scheduled_at")
     if data.get("slot_id"):
-        try:
-            slot = await availability_service.reserve_slot(db, data["slot_id"], booking.id)
-        except ConflictError:
-            await repository.remove(db, booking.id)
-            raise
-        booking.scheduled_at = slot.starts_at
+        from app.modules.availability import repository as availability_repo
+
+        pre_slot = await availability_repo.find_by_id(db, data["slot_id"], for_update=True)
+        if pre_slot is None:
+            raise NotFoundError("Time slot not found")
+        if pre_slot.is_booked:
+            raise ConflictError("This time slot has already been booked")
+        scheduled_at = pre_slot.starts_at
+
+    try:
+        # Flush the Booking row inside the open transaction so `booking.id` is
+        # available for `time_slots.booking_id` FK without committing prematurely.
+        booking = await repository.create(
+            db,
+            {
+                "user_id": user.id,
+                "professional_id": professional.id,
+                "service_id": data.get("service_id"),
+                "scheduled_at": scheduled_at,
+                "address": data.get("address"),
+                "notes": data.get("notes"),
+                "idempotency_key": idempotency_key,
+            },
+            commit=False,
+        )
+
+        if data.get("slot_id"):
+            await availability_service.reserve_slot(
+                db, data["slot_id"], booking.id, commit=False
+            )
+
         await db.commit()
-        booking = await repository.find_by_id(db, booking.id)  # type: ignore[assignment]
+    except IntegrityError as exc:
+        await db.rollback()
+        # Handle concurrent idempotency-key race: if another request with the
+        # same key committed first, return that winning booking instead of 409.
+        if idempotency_key:
+            winner = await repository.find_by_idempotency_key(db, user.id, idempotency_key)
+            if winner is not None:
+                if winner.professional_id != data["professional_id"]:
+                    raise ConflictError(
+                        "Idempotency-Key has already been used for a different professional"
+                    ) from exc
+                return _to_summary_shape(winner, user.role.value)
+        raise ConflictError(
+            "This professional is already booked for the selected time slot"
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+
+    booking = await repository.find_by_id(db, booking.id)  # type: ignore[assignment]
 
     sched = _split_scheduled_at(booking.scheduled_at)
-    await sms_service.send_booking_confirmed(
-        user.phone, name=user.name, date=sched["date"] or "TBD", time=sched["time"] or "TBD"
-    )
+    try:
+        await sms_service.send_booking_confirmed(
+            user.phone, name=user.name, date=sched["date"] or "TBD", time=sched["time"] or "TBD"
+        )
+    except Exception as exc:
+        # Notification failure must never roll back or fail an already-committed booking.
+        logger.warning("Post-commit SMS confirmation failed for booking %s: %s", booking.id, exc)
+
     return _to_summary_shape(booking, user.role.value)
 
 

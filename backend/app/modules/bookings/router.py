@@ -1,6 +1,6 @@
 """Bookings router — parse request → call service → return response."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
@@ -17,8 +17,13 @@ async def create_booking(
     body: CreateBookingRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    # Optional Idempotency-Key header passed from frontend/API clients to prevent
+    # duplicate bookings on network retries (handled in bookings/service.py).
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     data = body.model_dump(by_alias=False)
+    if idempotency_key:
+        data["idempotency_key"] = idempotency_key.strip()[:128]
     result = await service.create_booking(db, user, data)
     return {"success": True, "data": {"booking": result}}
 
