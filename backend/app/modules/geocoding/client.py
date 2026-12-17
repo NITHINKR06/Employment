@@ -8,8 +8,22 @@ from typing import Awaitable, Callable
 
 import httpx
 
+from app.core.resilience import (
+    AsyncCircuitBreaker,
+    CircuitBreakerOpenError,
+    create_async_http_client,
+    retry_idempotent,
+)
+
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 MIN_INTERVAL_SECONDS = 1.0
+
+# Circuit breaker for Nominatim geocoding reads (connects to core/resilience.py).
+geocoding_circuit_breaker = AsyncCircuitBreaker(
+    "nominatim-geocoding",
+    failure_threshold=3,
+    recovery_timeout=30.0,
+)
 
 
 class NominatimClient:
@@ -36,7 +50,7 @@ class NominatimClient:
             self._last_request_at = self._clock()
 
     async def _fetch(self, address: str) -> list[dict]:
-        async with httpx.AsyncClient(timeout=5.0) as http_client:
+        async with create_async_http_client(timeout_seconds=3.0, connect_timeout=1.5) as http_client:
             response = await http_client.get(
                 NOMINATIM_URL,
                 params={"q": address, "format": "json", "limit": 1},
@@ -48,13 +62,16 @@ class NominatimClient:
     async def geocode(self, address: str) -> dict | None:
         """Resolve an address to coordinates, or None if it can't be resolved.
 
-        Never raises on network/parse failure — a malformed or unresolvable
-        address is reported as "not found", not an unhandled exception.
+        Protected by `geocoding_circuit_breaker` and bounded `retry_idempotent`
+        (safe because geocoding is a read-only GET). Never raises on network/parse
+        failure — degrades gracefully to None.
         """
         await self._throttle()
         try:
-            results = await self._fetch(address)
-        except (httpx.HTTPError, ValueError):
+            results = await geocoding_circuit_breaker.call(
+                lambda: retry_idempotent(lambda: self._fetch(address), max_attempts=2)
+            )
+        except (httpx.HTTPError, ValueError, CircuitBreakerOpenError):
             return None
 
         if not results:

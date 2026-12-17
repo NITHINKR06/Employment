@@ -10,8 +10,20 @@ import logging
 import httpx
 
 from app.core.config import settings
+from app.core.resilience import (
+    AsyncCircuitBreaker,
+    CircuitBreakerOpenError,
+    create_async_http_client,
+)
 
 logger = logging.getLogger(__name__)
+
+# Circuit breaker for SMS gateway POSTs (no blind retries on non-idempotent sends).
+sms_circuit_breaker = AsyncCircuitBreaker(
+    "sms-gateway",
+    failure_threshold=3,
+    recovery_timeout=30.0,
+)
 
 
 class SmsGatewayClient:
@@ -20,7 +32,7 @@ class SmsGatewayClient:
         self._api_key = api_key if api_key is not None else settings.sms_gateway_api_key
 
     async def _post(self, to: str, message: str) -> None:
-        async with httpx.AsyncClient(timeout=5.0) as http_client:
+        async with create_async_http_client(timeout_seconds=3.0, connect_timeout=1.5) as http_client:
             response = await http_client.post(
                 self._gateway_url,
                 json={"to": to, "message": message},
@@ -29,15 +41,15 @@ class SmsGatewayClient:
             response.raise_for_status()
 
     async def send(self, to: str, message: str) -> bool:
-        """Send an SMS. Returns True on success, False on any failure — never raises."""
+        """Send an SMS protected by timeout + circuit breaker. Returns False on failure."""
         if not self._gateway_url:
             logger.info("SMS gateway not configured; skipping send to %s", to)
             return False
 
         try:
-            await self._post(to, message)
+            await sms_circuit_breaker.call(lambda: self._post(to, message))
             return True
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, CircuitBreakerOpenError) as exc:
             logger.warning("SMS gateway send to %s failed: %s", to, exc)
             return False
 
