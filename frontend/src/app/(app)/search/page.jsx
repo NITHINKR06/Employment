@@ -32,7 +32,9 @@ function SearchPageContent() {
   const [nearLat, setNearLat] = useState(null);
   const [nearLng, setNearLng] = useState(null);
   const [selectedCategories, setSelectedCategories] = useState([]);
-  const [priceRange, setPriceRange] = useState({ min: 0, max: 200 });
+  // Leave rate bounds empty by default so all professionals (across INR rates)
+  // are visible until the user explicitly enters a min or max filter.
+  const [priceRange, setPriceRange] = useState({ min: "", max: "" });
   const [minRating, setMinRating] = useState(0);
   const [sortBy, setSortBy] = useState("rating");
   const [viewMode, setViewMode] = useState("grid");
@@ -119,8 +121,12 @@ function SearchPageContent() {
       const matchesCategory =
         selectedCategories.length === 0 || selectedCategories.includes(worker.trade);
 
+      // Only apply min/max hourly rate bounds when the user has entered a value.
+      const minBound = priceRange.min === "" || priceRange.min == null ? null : Number(priceRange.min);
+      const maxBound = priceRange.max === "" || priceRange.max == null ? null : Number(priceRange.max);
       const matchesRate =
-        worker.hourlyRate >= priceRange.min && worker.hourlyRate <= priceRange.max;
+        (minBound === null || Number.isNaN(minBound) || worker.hourlyRate >= minBound) &&
+        (maxBound === null || Number.isNaN(maxBound) || worker.hourlyRate <= maxBound);
 
       const matchesRating = worker.rating >= minRating;
 
@@ -155,11 +161,17 @@ function SearchPageContent() {
 
   const isMapView = viewMode === "map";
 
+  // Reset every filter and location field back to its unfiltered default
+  // (connected to both FilterPanel's "Clear all" and the empty-state "Reset All Filters" button).
   const handleClearAll = () => {
     setSelectedCategories([]);
-    setPriceRange({ min: 0, max: 200 });
+    setPriceRange({ min: "", max: "" });
     setMinRating(0);
     setSearchQuery("");
+    setLocationQuery("");
+    setNearLat(null);
+    setNearLng(null);
+    setLocationError("");
   };
 
   return (
