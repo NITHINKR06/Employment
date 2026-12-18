@@ -90,6 +90,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-1
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
 
   api-2:
     <<: *api-common
@@ -100,6 +101,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-2
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
 
   api-3:
     <<: *api-common
@@ -110,6 +112,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-3
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
 
   nginx:
     image: nginx:1.27-alpine
