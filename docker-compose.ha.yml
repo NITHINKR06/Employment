@@ -1,11 +1,14 @@
 # Horizontally scaled ProMarket topology:
 #   NGINX (8080) -> [api-1, api-2, api-3] -> Redis + PostgreSQL (+ Toxiproxy for fault tests)
+# Uses a dedicated one-shot `migrate` init container so Alembic migrations and
+# Indian seed data run once before the 3 API replicas start serving traffic.
 # Resource limits (cpus / mem_limit) are parameterized for vertical scaling benchmarks.
 
 x-api-common: &api-common
   build:
     context: ./backend
     dockerfile: Dockerfile
+  command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
   restart: unless-stopped
   env_file:
     - ./backend/.env
@@ -15,8 +18,8 @@ x-api-common: &api-common
     REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     DEBUG: ${DEBUG:-false}
   depends_on:
-    postgres:
-      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
     redis:
       condition: service_healthy
   healthcheck:
@@ -41,22 +44,37 @@ services:
       POSTGRES_PASSWORD: promarket
       POSTGRES_DB: promarket_py
     ports:
-      - "5434:5432"
+      - "${PG_HA_HOST_PORT:-5434}:5432"
     volumes:
       - promarket_ha_pgdata:/var/lib/postgresql/data
-      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U promarket -d promarket_py"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: promarket-ha-migrate
+    restart: "no"
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://promarket:promarket@postgres:5432/promarket_py}
+      DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql://promarket:promarket@postgres:5432/promarket_py}
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     container_name: promarket-ha-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -95,7 +113,7 @@ services:
     container_name: promarket-nginx
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${NGINX_HOST_PORT:-8080}:80"
     volumes:
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
