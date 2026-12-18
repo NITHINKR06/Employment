@@ -15,7 +15,7 @@ restapi:
 
 bootstrap:
   dcs:
-    ttl: 15
+    ttl: 20
     loop_wait: 5
     retry_timeout: 5
     maximum_lag_on_failover: 1048576
@@ -36,10 +36,13 @@ bootstrap:
     - data-checksums
 
   pg_hba:
+    - local all all trust
     - host replication replicator 0.0.0.0/0 scram-sha-256
     - host all all 0.0.0.0/0 scram-sha-256
 
-  post_bootstrap: /bin/sh -c "psql -c \"CREATE DATABASE promarket_py OWNER promarket;\""
+  # Patroni sets the superuser role to `promarket` (from postgresql.authentication.superuser),
+  # so connect as `-U promarket -d postgres` when creating the application database.
+  post_bootstrap: /bin/sh -c "psql -U promarket -d postgres -c \"CREATE DATABASE promarket_py OWNER promarket;\""
 
 postgresql:
   listen: 0.0.0.0:5432

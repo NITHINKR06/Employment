@@ -29,6 +29,16 @@ echo "=== Step 1: Identify active Patroni primary ==="
 PRIMARY=$(find_primary_container)
 echo "Active primary: ${PRIMARY}"
 
+echo "=== Step 1b: Wait for at least one streaming replica before failover ==="
+for _attempt in $(seq 1 60); do
+  STREAMING_COUNT=$(docker exec "$PRIMARY" psql -U "$PG_USER" -d "$PG_DB" -tAc \
+    "SELECT count(*) FROM pg_stat_replication WHERE state = 'streaming';" 2>/dev/null || echo 0)
+  if [ "${STREAMING_COUNT:-0}" -ge 1 ]; then
+    break
+  fi
+  sleep 1
+done
+
 echo "=== Step 2: Check replication lag before failover ==="
 docker exec "$PRIMARY" psql -U "$PG_USER" -d "$PG_DB" -c \
   "SELECT client_addr, state, sent_lsn, write_lsn, flush_lsn, replay_lsn, pg_wal_lsn_diff(sent_lsn, replay_lsn) AS lag_bytes FROM pg_stat_replication;"
