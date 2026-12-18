@@ -6,6 +6,7 @@ Status transition table, ownership checks, summary shape — all 1:1 from JS.
 from datetime import datetime
 import logging
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,12 +46,23 @@ def _avatar_url(name: str) -> str:
     )
 
 
+# Display bookings in IST (Asia/Kolkata) so user-selected local times
+# match the returned summary time regardless of server UTC timezone.
+DISPLAY_TIMEZONE = ZoneInfo("Asia/Kolkata")
+
+
 def _split_scheduled_at(scheduled_at: datetime | None) -> dict:
+    """Split a scheduled_at timestamp into IST date/time strings for booking summaries."""
     if scheduled_at is None:
         return {"date": None, "time": None}
+    local_dt = (
+        scheduled_at.astimezone(DISPLAY_TIMEZONE)
+        if scheduled_at.tzinfo is not None
+        else scheduled_at
+    )
     return {
-        "date": scheduled_at.strftime("%Y-%m-%d"),
-        "time": scheduled_at.strftime("%-I:%M %p"),
+        "date": local_dt.strftime("%Y-%m-%d"),
+        "time": local_dt.strftime("%-I:%M %p"),
     }
 
 

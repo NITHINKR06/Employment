@@ -1,6 +1,7 @@
 """Users repository — the only place that touches the User table."""
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import Role, User
@@ -57,9 +58,17 @@ async def upsert_on_login(
 
     user = User(firebase_uid=firebase_uid, email=email, name=name, role=role)
     db.add(user)
-    await db.commit()
-    await db.refresh(user)
-    return user
+    try:
+        await db.commit()
+        await db.refresh(user)
+        return user
+    except IntegrityError:
+        # If GET /auth/me inserted the user first during signup, return that row.
+        await db.rollback()
+        existing = await find_by_firebase_uid(db, firebase_uid)
+        if existing is not None:
+            return existing
+        raise
 
 
 async def update(db: AsyncSession, user: User, data: dict) -> User:

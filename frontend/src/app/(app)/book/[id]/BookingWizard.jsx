@@ -330,8 +330,11 @@ export default function BookingWizard({ worker }) {
 
           {step === 3 && (
             <div className="space-y-4">
+              {/* Pass the tax-inclusive total so PaymentForm matches the sidebar summary 1:1 */}
               <PaymentForm
-                initialAmount={baseFee.toFixed(2)}
+                initialAmount={total.toFixed(2)}
+                surcharge={0}
+                taxAmount={tax}
                 bookingId={createdBooking?._id}
                 onPaymentSuccess={() => {
                   router.push("/user/bookingStatus");
@@ -362,15 +365,15 @@ export default function BookingWizard({ worker }) {
           <div className="space-y-2 border-t border-outline-variant pt-4 text-body-md">
             <div className="flex justify-between text-on-surface-variant">
               <span>Base Fee</span>
-              <span>${baseFee.toFixed(2)}</span>
+              <span>₹{baseFee.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-on-surface-variant">
-              <span>Tax</span>
-              <span>${tax.toFixed(2)}</span>
+              <span>Tax (8%)</span>
+              <span>₹{tax.toFixed(2)}</span>
             </div>
             <div className="flex justify-between border-t border-outline-variant pt-2 font-semibold text-on-surface">
               <span>Total</span>
-              <span>${total.toFixed(2)}</span>
+              <span>₹{total.toFixed(2)}</span>
             </div>
           </div>
 

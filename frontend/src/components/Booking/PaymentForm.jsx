@@ -6,9 +6,14 @@ import { IoCardOutline, IoQrCodeOutline, IoCheckmarkCircleOutline } from "react-
 import QRCode from "qrcode";
 import { apiFetch } from "@/lib/apiClient";
 
-export default function PaymentForm({ initialAmount = "45.00", bookingId, onPaymentSuccess }) {
+export default function PaymentForm({
+  initialAmount = "500.00",
+  surcharge = 0,
+  taxAmount = 0,
+  bookingId,
+  onPaymentSuccess,
+}) {
   const [amount, setAmount] = useState(initialAmount);
-  const surcharge = 3.5;
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("upi"); // 'upi' | 'card'
   const [isSuccess, setIsSuccess] = useState(false);
@@ -75,7 +80,7 @@ export default function PaymentForm({ initialAmount = "45.00", bookingId, onPaym
         </div>
         <h2 className="mt-4 font-display text-headline-md text-on-surface">Payment Successful!</h2>
         <p className="mt-2 text-body-md text-on-surface-variant">
-          Your payment of <strong className="text-primary">${getTotalAmount()}</strong> was processed safely.
+          Your payment of <strong className="text-primary">₹{getTotalAmount()}</strong> was processed safely.
         </p>
         <p className="mt-1 text-label-sm text-on-surface-variant">Redirecting to your booking status...</p>
       </div>
@@ -117,7 +122,7 @@ export default function PaymentForm({ initialAmount = "45.00", bookingId, onPaym
           <div className="flex flex-col items-center text-center">
             <div className="mb-4 w-full max-w-sm">
               <label className="mb-1.5 block text-left text-label-md text-on-surface" htmlFor="payment-amount">
-                Total Base Amount ($)
+                Total Amount (₹)
               </label>
               <input
                 id="payment-amount"
@@ -132,8 +137,12 @@ export default function PaymentForm({ initialAmount = "45.00", bookingId, onPaym
 
             <div className="mb-6 rounded-lg bg-surface-container-low p-4 w-full max-w-sm">
               <span className="text-body-md text-on-surface-variant">Total Payable: </span>
-              <span className="font-display text-headline-sm font-bold text-primary">${getTotalAmount()}</span>
-              <p className="text-label-sm text-on-surface-variant mt-0.5">(Includes ${surcharge.toFixed(2)} service fee)</p>
+              <span className="font-display text-headline-sm font-bold text-primary">₹{getTotalAmount()}</span>
+              {taxAmount > 0 ? (
+                <p className="text-label-sm text-on-surface-variant mt-0.5">(Includes ₹{taxAmount.toFixed(2)} tax)</p>
+              ) : surcharge > 0 ? (
+                <p className="text-label-sm text-on-surface-variant mt-0.5">(Includes ₹{surcharge.toFixed(2)} service fee)</p>
+              ) : null}
             </div>
 
             <div className="flex flex-col items-center rounded-xl border border-outline-variant bg-surface-container-lowest p-6 shadow-elevation-1">
@@ -253,7 +262,7 @@ export default function PaymentForm({ initialAmount = "45.00", bookingId, onPaym
               disabled={isProcessing}
               className="mt-6 w-full rounded-lg bg-primary py-3.5 text-label-md font-bold text-on-primary shadow-elevation-1 transition hover:bg-primary-container hover:text-on-primary-container disabled:opacity-50"
             >
-              {isProcessing ? "Processing..." : `Pay $${getTotalAmount()} Now`}
+              {isProcessing ? "Processing..." : `Pay ₹${getTotalAmount()} Now`}
             </button>
           </form>
         )}

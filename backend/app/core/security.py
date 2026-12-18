@@ -12,6 +12,7 @@ import firebase_admin
 from firebase_admin import auth as firebase_auth, credentials
 from fastapi import Depends, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -143,8 +144,17 @@ async def get_current_user(
             name=claims["name"],
         )
         db.add(user)
-        await db.commit()
-        await db.refresh(user)
+        try:
+            await db.commit()
+            await db.refresh(user)
+        except IntegrityError:
+            # Handle concurrent first-signup race between POST /auth/session and
+            # GET /auth/me: roll back and return the winning User row.
+            await db.rollback()
+            res = await db.execute(stmt)
+            user = res.scalar_one_or_none()
+            if user is None:
+                raise
 
     if not user.is_active:
         raise UnauthorizedError("This account has been suspended")
