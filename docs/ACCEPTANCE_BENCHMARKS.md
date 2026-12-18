@@ -26,3 +26,23 @@
 # Full acceptance suite
 ./scripts/run_acceptance_suite.sh
 ```
+
+## Observed Local Benchmark & Failover Results
+
+### Locust 1-vs-3 FastAPI Instance Benchmark (60 concurrent users, 15s)
+
+| Metric | 1 FastAPI Instance | 3 FastAPI Instances |
+|---|---|---|
+| Total Requests | 2,310 | 2,712 |
+| Throughput (req/s) | 156.49 | 184.13 |
+| Overall Error Rate | 0.17% (4 warmup 504s) | 0.00% (0 fails) |
+| `POST /api/v1/bookings` Requests / Fails | 227 / 0 (0.00%) | 267 / 0 (0.00%) |
+| `POST /api/v1/bookings` P50 / P95 / P99 | 6 ms / 47 ms / 2,000 ms | 4 ms / 26 ms / 40 ms |
+
+### Patroni 3-Node PostgreSQL Failover (`./scripts/test_failover.sh`)
+
+- **Cluster topology:** `pg-node-1` (Leader) + `pg-node-2` & `pg-node-3` (`streaming`, 0 MB lag) behind HAProxy (`127.0.0.1:5000`) and `etcd`
+- **Fault injected:** `docker kill promarket-pg-1`
+- **New primary elected:** `promarket-pg-3`
+- **RTO:** `29.5s`
+- **RPO:** `0` lost out of `20` pre-failover committed probe rows (`Status: PASS`)

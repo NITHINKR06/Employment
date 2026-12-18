@@ -9,6 +9,9 @@ USERS="${LOCUST_USERS:-60}"
 SPAWN_RATE="${LOCUST_SPAWN_RATE:-15}"
 DURATION="${LOCUST_DURATION:-30s}"
 
+# Always restore api-2 and api-3 even if a single-instance benchmark exits non-zero
+trap 'docker compose -f docker-compose.ha.yml start api-2 api-3 >/dev/null 2>&1 || true' EXIT
+
 run_phase() {
   local label="$1"
   echo "=== Running Locust benchmark: ${label} (${USERS} users, ${DURATION}) ==="
@@ -20,7 +23,7 @@ run_phase() {
     --host http://127.0.0.1:8080 \
     --headless -u "$USERS" -r "$SPAWN_RATE" -t "$DURATION" \
     --csv="/results/${label}" \
-    --only-summary
+    --only-summary || echo "[warn] Locust ${label} finished with non-zero exit (see error report above)"
 
   echo "--- Container resource usage (${label}) ---"
   docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" \

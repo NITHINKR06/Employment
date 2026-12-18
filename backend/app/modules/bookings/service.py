@@ -124,15 +124,22 @@ async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
     """
     logger = logging.getLogger(__name__)
     idempotency_key: str | None = data.get("idempotency_key")
+    # Capture scalar user attributes before any transaction/rollback so
+    # accessing them in `except IntegrityError` never triggers a lazy reload
+    # on an expired ORM instance (MissingGreenlet).
+    user_id = user.id
+    user_role = user.role.value
+    user_phone = user.phone
+    user_name = user.name
 
     if idempotency_key:
-        existing = await repository.find_by_idempotency_key(db, user.id, idempotency_key)
+        existing = await repository.find_by_idempotency_key(db, user_id, idempotency_key)
         if existing is not None:
             if existing.professional_id != data["professional_id"]:
                 raise ConflictError(
                     "Idempotency-Key has already been used for a different professional"
                 )
-            return _to_summary_shape(existing, user.role.value)
+            return _to_summary_shape(existing, user_role)
 
     professional = await professional_repo.find_by_id(db, data["professional_id"])
     if professional is None:
@@ -162,7 +169,7 @@ async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
         booking = await repository.create(
             db,
             {
-                "user_id": user.id,
+                "user_id": user_id,
                 "professional_id": professional.id,
                 "service_id": data.get("service_id"),
                 "scheduled_at": scheduled_at,
@@ -184,13 +191,13 @@ async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
         # Handle concurrent idempotency-key race: if another request with the
         # same key committed first, return that winning booking instead of 409.
         if idempotency_key:
-            winner = await repository.find_by_idempotency_key(db, user.id, idempotency_key)
+            winner = await repository.find_by_idempotency_key(db, user_id, idempotency_key)
             if winner is not None:
                 if winner.professional_id != data["professional_id"]:
                     raise ConflictError(
                         "Idempotency-Key has already been used for a different professional"
                     ) from exc
-                return _to_summary_shape(winner, user.role.value)
+                return _to_summary_shape(winner, user_role)
         raise ConflictError(
             "This professional is already booked for the selected time slot"
         ) from exc
@@ -203,13 +210,13 @@ async def create_booking(db: AsyncSession, user: User, data: dict) -> dict:
     sched = _split_scheduled_at(booking.scheduled_at)
     try:
         await sms_service.send_booking_confirmed(
-            user.phone, name=user.name, date=sched["date"] or "TBD", time=sched["time"] or "TBD"
+            user_phone, name=user_name, date=sched["date"] or "TBD", time=sched["time"] or "TBD"
         )
     except Exception as exc:
         # Notification failure must never roll back or fail an already-committed booking.
         logger.warning("Post-commit SMS confirmation failed for booking %s: %s", booking.id, exc)
 
-    return _to_summary_shape(booking, user.role.value)
+    return _to_summary_shape(booking, user_role)
 
 
 async def list_my_bookings(db: AsyncSession, user: User) -> list[dict]:
