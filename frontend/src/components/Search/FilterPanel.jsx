@@ -21,8 +21,13 @@ export default function FilterPanel({
     }
   };
 
+  // Filters are only active when the user explicitly selects a category,
+  // enters a min/max hourly rate, or picks a minimum rating.
   const hasActiveFilters =
-    selectedCategories.length > 0 || rateMin > 0 || rateMax < 200 || minRating > 0;
+    selectedCategories.length > 0 ||
+    rateMin !== "" ||
+    rateMax !== "" ||
+    minRating > 0;
 
   return (
     <aside className="w-full shrink-0 rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-6 shadow-elevation-1 md:w-64">
@@ -59,13 +64,18 @@ export default function FilterPanel({
       </div>
 
       <div className="mt-6 border-t border-outline-variant/40 pt-5">
-        <h3 className="text-label-md font-semibold text-on-surface">Hourly Rate ($)</h3>
+        <h3 className="text-label-md font-semibold text-on-surface">Hourly Rate (₹)</h3>
         <div className="mt-3 flex items-center gap-2">
           <input
             type="number"
             min="0"
             value={rateMin}
-            onChange={(e) => onRateChange({ min: Number(e.target.value), max: rateMax })}
+            onChange={(e) =>
+              onRateChange({
+                min: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)),
+                max: rateMax,
+              })
+            }
             placeholder="Min"
             className="h-10 w-full rounded-lg border border-outline-variant bg-surface px-3 text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
           />
@@ -74,7 +84,12 @@ export default function FilterPanel({
             type="number"
             min="0"
             value={rateMax}
-            onChange={(e) => onRateChange({ min: rateMin, max: Number(e.target.value) })}
+            onChange={(e) =>
+              onRateChange({
+                min: rateMin,
+                max: e.target.value === "" ? "" : Math.max(0, Number(e.target.value)),
+              })
+            }
             placeholder="Max"
             className="h-10 w-full rounded-lg border border-outline-variant bg-surface px-3 text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
           />
