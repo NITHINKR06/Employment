@@ -183,3 +183,42 @@ async def test_idempotency_key_deduplicates_retries_and_rejects_mismatch(
         headers=headers,
     )
     assert r3.status_code == 409
+
+
+def test_split_scheduled_at_formats_utc_timestamp_in_ist():
+    """Verify UTC 08:30 formats as 2:00 PM IST in booking summaries (#78)."""
+    utc_dt = datetime(2026, 12, 19, 8, 30, tzinfo=timezone.utc)
+    split = booking_service._split_scheduled_at(utc_dt)
+    assert split == {"date": "2026-12-19", "time": "2:00 PM"}
+
+
+@pytest.mark.asyncio
+async def test_concurrent_upsert_on_login_is_race_safe(tmp_path):
+    """Concurrent first-signup upserts for the same firebase_uid must not raise IntegrityError (#78)."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from app.core.db import Base
+    from app.modules.users import repository as user_repo
+    from app.modules.users.models import Role, User
+
+    db_file = tmp_path / "auth_race.db"
+    local_engine = create_async_engine(f"sqlite+aiosqlite:///{db_file}", echo=False)
+    LocalSession = async_sessionmaker(local_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with local_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async def call_upsert():
+        async with LocalSession() as session:
+            return await user_repo.upsert_on_login(
+                session,
+                firebase_uid="race-uid-1",
+                email="race@promarket.in",
+                name="Race User",
+                role=Role.USER,
+            )
+
+    results = await asyncio.gather(call_upsert(), call_upsert())
+    assert all(isinstance(u, User) for u in results)
+    assert results[0].id == results[1].id
+
+    await local_engine.dispose()
