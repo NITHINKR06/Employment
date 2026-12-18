@@ -88,6 +88,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://promarket:promarket@postgres:5432/promarket_py}
       DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql://promarket:promarket@postgres:5432/promarket_py}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-1
 
   api-2:
@@ -97,6 +98,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://promarket:promarket@postgres:5432/promarket_py}
       DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql://promarket:promarket@postgres:5432/promarket_py}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-2
 
   api-3:
@@ -106,6 +108,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://promarket:promarket@postgres:5432/promarket_py}
       DATABASE_URL_SYNC: ${DATABASE_URL_SYNC:-postgresql://promarket:promarket@postgres:5432/promarket_py}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DEBUG: ${DEBUG:-false}
       INSTANCE_ID: promarket-api-3
 
   nginx:
