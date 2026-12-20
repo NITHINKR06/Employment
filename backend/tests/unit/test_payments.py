@@ -50,3 +50,26 @@ async def test_non_owner_cannot_pay(db, make_user, make_professional, make_booki
 
     with pytest.raises(ForbiddenError):
         await service.pay_for_booking(db, other, booking_id=booking.id, amount=100.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "terminal_status",
+    [BookingStatus.CANCELLED, BookingStatus.COMPLETED],
+)
+async def test_terminal_booking_payment_rejected(
+    db, make_user, make_professional, make_booking, terminal_status
+):
+    """Payment attempts for CANCELLED or COMPLETED bookings are rejected without creating a payment."""
+    customer = await make_user(role=Role.USER)
+    pro = await make_professional()
+    booking = await make_booking(user=customer, professional=pro, status=terminal_status)
+
+    with pytest.raises(ValidationError, match=terminal_status.value.lower()):
+        await service.pay_for_booking(
+            db, customer, booking_id=booking.id, amount=100.0, method="upi"
+        )
+
+    from app.modules.payments import repository as payment_repo
+
+    assert await payment_repo.find_by_booking_id(db, booking.id) is None

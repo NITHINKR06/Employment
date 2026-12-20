@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ForbiddenError, NotFoundError, ValidationError
 from app.modules.bookings import repository as booking_repo
+from app.modules.bookings.models import BookingStatus
 from app.modules.payments import repository
 from app.modules.payments.models import Payment, PaymentStatus
 from app.modules.users.models import User
@@ -40,6 +41,13 @@ async def pay_for_booking(
         raise NotFoundError("Booking not found")
     if booking.user_id != user.id:
         raise ForbiddenError("This booking does not belong to you")
+
+    # Reject payments for terminal booking states (cancelled or already completed)
+    # so customers cannot create PAID records on closed bookings.
+    if booking.status in (BookingStatus.CANCELLED, BookingStatus.COMPLETED):
+        raise ValidationError(
+            f"Cannot pay for a {booking.status.value.lower()} booking"
+        )
 
     existing = await repository.find_by_booking_id(db, booking_id)
     if existing:
