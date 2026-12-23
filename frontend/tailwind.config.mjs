@@ -76,9 +76,9 @@ export default {
         "on-background": "var(--color-on-background)",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         display: [
-          "var(--font-plus-jakarta-sans)",
+          "Plus Jakarta Sans",
           "ui-sans-serif",
           "system-ui",
           "sans-serif",
